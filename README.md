@@ -1,53 +1,63 @@
-| Supported Targets | ESP32 | ESP32-C2 | ESP32-C3 | ESP32-C5 | ESP32-C6 | ESP32-C61 | ESP32-H2 | ESP32-H21 | ESP32-H4 | ESP32-P4 | ESP32-S2 | ESP32-S3 | Linux |
-| ----------------- | ----- | -------- | -------- | -------- | -------- | --------- | -------- | --------- | -------- | -------- | -------- | -------- | ----- |
+# modbus-esp-idf
 
-# Hello World Example
+ESP32 Modbus RTU master that reads holding registers from RS-485 slave devices (e.g. inverters). Built on ESP-IDF v5.x using the [esp-modbus](https://components.espressif.com/components/espressif/esp-modbus) component.
 
-Starts a FreeRTOS task to print "Hello World".
+## What it does
 
-(See the README.md file in the upper level 'examples' directory for more information about examples.)
+On startup the firmware initializes UART2 in RS-485 half-duplex mode and enters a polling loop that, every second, sends a Modbus Read Holding Registers (FC 03) request to slave ID 8, reading 10 registers starting at address 40000. Register values are printed to the serial console via ESP-IDF's logging system.
 
-## How to use example
+## Hardware
 
-Follow detailed instructions provided specifically for this example.
+| Signal   | GPIO |
+|----------|------|
+| UART TX  | 18   |
+| UART RX  | 17   |
+| DE / RE  | 19   |
 
-Select the instructions depending on Espressif chip installed on your development board:
+An RS-485 transceiver (e.g. SP3485) is required between the ESP32 and the RS-485 bus. Connect DE and RE together to GPIO 19 so the driver can switch between transmit and receive automatically.
 
-- [ESP32 Getting Started Guide](https://docs.espressif.com/projects/esp-idf/en/stable/get-started/index.html)
-- [ESP32-S2 Getting Started Guide](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s2/get-started/index.html)
+Default UART settings: **9600 baud, 8-N-1**.
 
-
-## Example folder contents
-
-The project **hello_world** contains one source file in C language [hello_world_main.c](main/hello_world_main.c). The file is located in folder [main](main).
-
-ESP-IDF projects are built using CMake. The project build configuration is contained in `CMakeLists.txt` files that provide set of directives and instructions describing the project's source files and targets (executable, library, or both).
-
-Below is short explanation of remaining files in the project folder.
+## Project structure
 
 ```
 ├── CMakeLists.txt
-├── pytest_hello_world.py      Python script used for automated testing
-├── main
+├── main/
 │   ├── CMakeLists.txt
-│   └── hello_world_main.c
-└── README.md                  This is the file you are currently reading
+│   ├── idf_component.yml       # declares esp-modbus ^2.1.2 dependency
+│   ├── modbus_rtu.h            # pin definitions and function declarations
+│   ├── modbus_rtu.c            # Modbus master initialization and register read
+│   └── hello_world_main.c      # app_main: init + polling loop
+└── managed_components/
+    └── espressif__esp-modbus/  # fetched automatically by idf-component-manager
 ```
 
-For more information on structure and contents of ESP-IDF projects, please refer to Section [Build System](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-guides/build-system.html) of the ESP-IDF Programming Guide.
+## Getting started
 
-## Troubleshooting
+### Prerequisites
 
-* Program upload failure
+- [ESP-IDF v5.x](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/index.html) installed and sourced
+- ESP32 development board
+- RS-485 transceiver wired to the GPIOs above
 
-    * Hardware connection is not correct: run `idf.py -p PORT monitor`, and reboot your board to see if there are any output logs.
-    * The baud rate for downloading is too high: lower your baud rate in the `menuconfig` menu, and try again.
+### Build and flash
 
-## Technical support and feedback
+```bash
+idf.py set-target esp32
+idf.py build
+idf.py -p <PORT> flash monitor
+```
 
-Please use the following feedback channels:
+The console (UART0, 115200 baud) will print the 10 register values read from the slave each second.
 
-* For technical queries, go to the [esp32.com](https://esp32.com/) forum
-* For a feature request or bug report, create a [GitHub issue](https://github.com/espressif/esp-idf/issues)
+## Configuration
 
-We will get back to you as soon as possible.
+| Parameter              | Default | Description                        |
+|------------------------|---------|------------------------------------|
+| Slave ID               | 8       | Modbus slave address               |
+| Start register         | 40000   | First holding register to read     |
+| Register count         | 10      | Number of registers per request    |
+| Baud rate              | 9600    | RS-485 line speed                  |
+| Response timeout       | 10 s    | `CONFIG_FMB_MASTER_TIMEOUT_MS_RESPOND` in sdkconfig |
+
+To change pins, baud rate, slave ID, or register range, edit [main/modbus_rtu.h](main/modbus_rtu.h) and [main/hello_world_main.c](main/hello_world_main.c), then rebuild.
